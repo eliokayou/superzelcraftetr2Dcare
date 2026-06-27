@@ -1,11 +1,314 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 <head>
-  <meta charset="utf-8">
-  <title>RPG V8.1</title>
+<meta charset="UTF-8">
+<title>V8.1 RPG FIX</title>
+<script src="https://cdn.jsdelivr.net/npm/p5@1.9.0/lib/p5.min.js"></script>
 </head>
+
 <body>
-  <h1>Mon RPG fonctionne 🎮</h1>
-  <script src="sketch.js"></script>
+<script>
+
+// ================= CONFIG =================
+let ts = 22;
+let cols, rows;
+
+// ================= WORLD =================
+let world = [];
+
+// ================= PLAYER =================
+let player;
+
+// ================= ENEMIES =================
+let enemies = [];
+let boss = null;
+
+// ================= INVENTORY =================
+let inv = {
+  wood: 0,
+  stone: 0,
+  sword: 1
+};
+
+// ================= DUNGEON =================
+let inDungeon = false;
+let dungeon = [];
+let win = false;
+let lose = false;
+
+// ================= SETUP =================
+function setup(){
+  createCanvas(windowWidth, windowHeight);
+
+  cols = floor(width / ts);
+  rows = floor(height / ts);
+
+  player = {
+    x: 10,
+    y: 10,
+    hp: 10,
+    dx: 1,
+    dy: 0
+  };
+
+  generateWorld();
+  spawnEnemies();
+}
+
+// ================= WORLD =================
+function generateWorld(){
+  world = [];
+
+  for(let y=0;y<rows;y++){
+    world[y]=[];
+    for(let x=0;x<cols;x++){
+      world[y][x] = random() < 0.12 ? 1 : 0;
+    }
+  }
+}
+
+// ================= INPUT =================
+function keyPressed(){
+
+  if(key === "f") attack();
+  if(key === "c") breakBlock();
+  if(key === "e") toggleDungeon();
+}
+
+// ================= PLAYER MOVE =================
+function updatePlayer(){
+
+  let nx = player.x;
+  let ny = player.y;
+
+  if(keyIsDown(LEFT_ARROW)) { nx--; player.dx=-1; player.dy=0; }
+  if(keyIsDown(RIGHT_ARROW)) { nx++; player.dx=1; player.dy=0; }
+  if(keyIsDown(UP_ARROW)) { ny--; player.dx=0; player.dy=-1; }
+  if(keyIsDown(DOWN_ARROW)) { ny++; player.dx=0; player.dy=1; }
+
+  if(canMove(nx,ny) && !enemyAt(nx,ny)){
+    player.x = nx;
+    player.y = ny;
+  }
+}
+
+// ================= COLLISIONS =================
+function canMove(x,y){
+  return x>=0 && y>=0 && x<cols && y<rows && world[y][x] === 0;
+}
+
+function enemyAt(x,y){
+  return enemies.some(e => e.x === x && e.y === y);
+}
+
+// ================= ATTACK FIX PROPRE =================
+function attack(){
+
+  if(inv.sword <= 0) return;
+
+  let ax1 = player.x + player.dx;
+  let ay1 = player.y + player.dy;
+
+  let ax2 = player.x + player.dx*2;
+  let ay2 = player.y + player.dy*2;
+
+  for(let i=enemies.length-1;i>=0;i--){
+    let e = enemies[i];
+
+    if((e.x===ax1 && e.y===ay1) || (e.x===ax2 && e.y===ay2)){
+      e.hp--;
+
+      if(e.hp <= 0){
+        enemies.splice(i,1);
+        inv.stone++;
+      }
+    }
+  }
+
+  if(boss){
+    let d = abs(boss.x-player.x)+abs(boss.y-player.y);
+    if(d <= 2){
+      boss.hp--;
+    }
+  }
+
+  if(boss && boss.hp <= 0){
+    win = true;
+  }
+}
+
+// ================= BREAK =================
+function breakBlock(){
+  inv.wood++;
+}
+
+// ================= ENEMIES IA FIX =================
+function spawnEnemies(){
+  enemies = [];
+
+  for(let i=0;i<8;i++){
+    enemies.push({
+      x: floor(random(cols)),
+      y: floor(random(rows)),
+      hp: 2
+    });
+  }
+}
+
+function updateEnemies(){
+
+  for(let e of enemies){
+
+    let moves = [
+      {x:e.x+1,y:e.y},
+      {x:e.x-1,y:e.y},
+      {x:e.x,y:e.y+1},
+      {x:e.x,y:e.y-1}
+    ];
+
+    let best = e;
+    let bestD = 9999;
+
+    for(let m of moves){
+
+      if(!enemyAt(m.x,m.y) && !(m.x===player.x && m.y===player.y)){
+
+        let d = abs(m.x-player.x)+abs(m.y-player.y);
+
+        if(d < bestD){
+          bestD = d;
+          best = m;
+        }
+      }
+    }
+
+    e.x = best.x;
+    e.y = best.y;
+  }
+
+  if(enemies.length === 0 && !boss){
+    boss = {
+      x: floor(cols/2),
+      y: floor(rows/2),
+      hp: 15
+    };
+  }
+}
+
+// ================= BOSS =================
+function updateBoss(){
+
+  if(!boss) return;
+
+  let dx = player.x - boss.x;
+  let dy = player.y - boss.y;
+
+  boss.x += dx>0?0.5:-0.5;
+  boss.y += dy>0?0.5:-0.5;
+
+  if(abs(boss.x-player.x)+abs(boss.y-player.y) < 1.5){
+    player.hp--;
+  }
+
+  if(player.hp <= 0){
+    lose = true;
+  }
+}
+
+// ================= DUNGEON =================
+function toggleDungeon(){
+  inDungeon = !inDungeon;
+
+  if(inDungeon){
+    dungeon = [];
+
+    for(let y=0;y<rows;y++){
+      dungeon[y]=[];
+      for(let x=0;x<cols;x++){
+        dungeon[y][x] = random()<0.2 ? 1 : 0;
+      }
+    }
+
+    player.x = 5;
+    player.y = 5;
+  }
+}
+
+// ================= GAME LOOP =================
+function draw(){
+
+  background(20);
+
+  updatePlayer();
+  updateEnemies();
+  updateBoss();
+
+  drawWorld();
+  drawPlayer();
+  drawEnemies();
+  drawBoss();
+  drawUI();
+
+  if(win){
+    showText("VICTOIRE !");
+    noLoop();
+  }
+
+  if(lose){
+    showText("DEFAITE");
+    noLoop();
+  }
+}
+
+// ================= DRAW =================
+function drawWorld(){
+
+  for(let y=0;y<rows;y++){
+    for(let x=0;x<cols;x++){
+
+      let t = world[y][x];
+
+      fill(t ? 80 : 30);
+      noStroke();
+      rect(x*ts,y*ts,ts,ts);
+    }
+  }
+}
+
+function drawPlayer(){
+  fill(0,150,255);
+  rect(player.x*ts,player.y*ts,ts,ts);
+}
+
+function drawEnemies(){
+  fill(255,80,80);
+  for(let e of enemies){
+    rect(e.x*ts,e.y*ts,ts,ts);
+  }
+}
+
+function drawBoss(){
+  if(!boss) return;
+
+  fill(255,0,0);
+  rect(boss.x*ts,boss.y*ts,ts*2,ts*2);
+}
+
+function drawUI(){
+  fill(255);
+  text("HP: "+player.hp,10,20);
+  text("ENEMIES: "+enemies.length,10,40);
+  text("SWORD: "+inv.sword,10,60);
+  text("F attack | C break | E dungeon",10,100);
+}
+
+function showText(t){
+  fill(255);
+  textSize(50);
+  textAlign(CENTER);
+  text(t,width/2,height/2);
+}
+
+</script>
 </body>
 </html>
